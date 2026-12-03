@@ -1,0 +1,95 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "genefoundry-core"
+version = "0.1.0"
+description = "Minimal shared SDK primitives for the GeneFoundry *-link MCP fleet"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Bernt Popp", email = "bernt.popp@charite.de" },
+]
+keywords = [
+    "genefoundry",
+    "mcp",
+    "fastmcp",
+    "bioinformatics",
+    "security",
+    "sqlite",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastmcp>=4.2.2,<5.0.0",
+    "httpx>=0.28.0,<1.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "structlog>=24.4.0,<27.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0,<1.0.0",
+    "mypy>=1.15.0,<3.0.0",
+    "pytest>=8.3.0,<10.0.0",
+    "pytest-asyncio>=0.24.0,<2.0.0",
+    "ruff>=0.15.0,<1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/berntpopp/genefoundry-core"
+Repository = "https://github.com/berntpopp/genefoundry-core"
+Issues = "https://github.com/berntpopp/genefoundry-core/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["genefoundry_core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "S", "T20", "SIM", "RUF"]
+ignore = ["S101", "E501", "B008", "SIM108"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*" = ["S101", "T20"]
+
+[tool.mypy]
+python_version = "3.14"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["fastmcp.*", "mcp.*", "structlog.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+addopts = ["--strict-markers", "-ra", "--import-mode=importlib"]

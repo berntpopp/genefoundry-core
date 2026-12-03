@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to `genefoundry-core` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-03
+
+### Added
+
+- Initial flat Python 3.14 SDK package (`genefoundry_core`) with single-sourced `__version__` via `importlib.metadata`.
+- `sqlite_pool`: bounded read-only SQLite connection pool (`ReadOnlySqlitePool`) with URI encoding, read-only PRAGMA guards, and `sqlite3` re-export.
+- `runtime_data_identity`: canonical `manifest-v1` (`data-identity-manifest.json`) and `immutable-v1` (`identity.json`) identity writers and verifiers.
+- `untrusted_content`: Response-Envelope v1.1 fencing (`UntrustedText`), C0/C1/ZWSP/bidi sanitization, per-object/count/total/depth ceilings, `UntrustedTextLimitError`, and `bound_rows` / `bound_untrusted_rows`.
+- `http_security`: `HostOriginGuardMiddleware`, `add_host_origin_guard`, `create_mcp_http_app`, and `create_unified_app` enforcing strict `OPTIONS /mcp` foreign-Origin `403`.
+- `envelope`: Response-Envelope v1.2/v1.3 shared invariants (`request_id`, `elapsed_ms`, `clamp_error_code`, `canon_error_code`, `classify_core_exception` mapping `UntrustedTextLimitError -> invalid_input`, `classify_evidence_state`).
+- `logging_config`: strict `sys.stderr` structlog + stdlib logging with key and literal secret redaction.
+- `metrics`: standardized thread-safe in-process MCP metrics (`MetricsCollector`, `record`, `snapshot`, `reset`).
+- `url_guard`: outbound HTTPS origin allowlist, `max_redirects` guard, byte-capped streaming, and `Retry-After` helpers.
