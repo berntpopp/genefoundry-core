@@ -172,3 +172,34 @@ async def test_allowed_origin_preflight_passes_guard() -> None:
                 },
             )
             assert resp.status_code != 403
+
+
+@pytest.mark.asyncio
+async def test_data_version_header_middleware_emits_and_updates_safely() -> None:
+    from genefoundry_core.http_security import DATA_VERSION_HEADER, add_data_version_header
+
+    state: dict[str, str | None] = {"ver": "db-2026-12-01"}
+
+    async def health(_request: Request) -> JSONResponse:
+        return JSONResponse({"ok": True})
+
+    app = Starlette(routes=[Route("/health", health)])
+    add_data_version_header(app, lambda: state["ver"])
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        r1 = await client.get("/health")
+        assert r1.headers.get(DATA_VERSION_HEADER.lower()) == "db-2026-12-01"
+
+        state["ver"] = "db-2026-12-03"
+        r2 = await client.get("/health")
+        assert r2.headers.get(DATA_VERSION_HEADER.lower()) == "db-2026-12-03"
+
+        # CRLF / non-ASCII / None values are silently suppressed, never crashing responses.
+        state["ver"] = "bad\r\nheader"
+        r3 = await client.get("/health")
+        assert DATA_VERSION_HEADER.lower() not in r3.headers
+
+        state["ver"] = None
+        r4 = await client.get("/health")
+        assert DATA_VERSION_HEADER.lower() not in r4.headers

@@ -5,6 +5,13 @@ All notable changes to `genefoundry-core` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- `sqlite_pool`: optional `mmap_size_bytes` PRAGMA support (`DEFAULT_MMAP_SIZE_BYTES = 67_108_864`) on `ReadOnlySqlitePool` and `finalize_readonly_db(conn)` build-time finalizer (`ANALYZE` + `PRAGMA optimize`).
+- `http_security`: pure-ASGI `DataVersionHeaderMiddleware` and `add_data_version_header()` emitting sanitized `X-GF-Data-Version` response headers for router cache invalidation.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

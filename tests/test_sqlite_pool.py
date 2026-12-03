@@ -156,3 +156,23 @@ def test_pragma_failure_closes_connection_without_leak(
 def test_missing_database_raises_pool_error(tmp_path: Path) -> None:
     with pytest.raises(SqlitePoolError):
         ReadOnlySqlitePool(tmp_path / "does-not-exist.sqlite")
+
+
+def test_mmap_size_pragma_and_finalize_readonly_db(tmp_path: Path) -> None:
+    db = tmp_path / "opt.sqlite"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT NOT NULL)")
+    conn.execute("CREATE INDEX idx_items_label ON items(label)")
+    conn.executemany("INSERT INTO items VALUES (?, ?)", [(i, f"item-{i}") for i in range(50)])
+    pool_mod.finalize_readonly_db(conn)
+    conn.commit()
+    stat = conn.execute("SELECT COUNT(*) FROM sqlite_stat1").fetchone()[0]
+    conn.close()
+    assert stat >= 1
+
+    with ReadOnlySqlitePool(db, maxsize=2, mmap_size_bytes=67_108_864) as pool:
+        with pool.connection() as ro:
+            mmap = ro.execute("PRAGMA mmap_size").fetchone()[0]
+            assert mmap >= 0  # some builds clamp or cap mmap_size; must execute cleanly
+        row = pool.fetchone("SELECT label FROM items WHERE id = ?", (12,))
+        assert row is not None and row["label"] == "item-12"

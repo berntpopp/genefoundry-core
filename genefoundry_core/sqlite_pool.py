@@ -18,15 +18,24 @@ if TYPE_CHECKING:
     from types import TracebackType
 
 DEFAULT_POOL_SIZE = 4
+DEFAULT_MMAP_SIZE_BYTES = 67_108_864
 CLOSE_WAIT_S = 0.05
 
 __all__ = [
     "CLOSE_WAIT_S",
+    "DEFAULT_MMAP_SIZE_BYTES",
     "DEFAULT_POOL_SIZE",
     "ReadOnlySqlitePool",
     "SqlitePoolError",
+    "finalize_readonly_db",
     "sqlite3",
 ]
+
+
+def finalize_readonly_db(conn: sqlite3.Connection) -> None:
+    """Run build-time query-planner statistics and optimization before sealing a read-only DB."""
+    conn.execute("ANALYZE")
+    conn.execute("PRAGMA optimize")
 
 
 class SqlitePoolError(RuntimeError):
@@ -49,6 +58,7 @@ class ReadOnlySqlitePool:
         maxsize: int = DEFAULT_POOL_SIZE,
         immutable: bool = False,
         cache_size_kb: int = 2000,
+        mmap_size_bytes: int = 0,
         error_cls: type[Exception] = SqlitePoolError,
         open_error_message: str = "The local SQLite database could not be opened.",
         closed_error_message: str = "The SQLite connection pool is closed.",
@@ -57,6 +67,7 @@ class ReadOnlySqlitePool:
         self._uri = db_path.resolve().as_uri() + query
         self._maxsize = max(1, maxsize)
         self._cache_size = -abs(cache_size_kb)
+        self._mmap_size = max(0, int(mmap_size_bytes))
         self._error_cls = error_cls
         self._open_error_message = open_error_message
         self._closed_error_message = closed_error_message
@@ -79,6 +90,8 @@ class ReadOnlySqlitePool:
             conn.execute("PRAGMA query_only = ON")
             conn.execute("PRAGMA temp_store = MEMORY")
             conn.execute(f"PRAGMA cache_size = {self._cache_size}")
+            if self._mmap_size > 0:
+                conn.execute(f"PRAGMA mmap_size = {self._mmap_size}")
         except sqlite3.Error as exc:
             conn.close()
             raise self._error_cls(self._open_error_message) from exc

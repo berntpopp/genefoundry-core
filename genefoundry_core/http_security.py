@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any, Literal
 
 from fastmcp.server.http import HostOriginGuardMiddleware as _FastMCPHostOriginGuardMiddleware
 from starlette.datastructures import Headers
 from starlette.responses import Response
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 HostOriginMode = Literal["strict", "auto"]
+DATA_VERSION_HEADER = "X-GF-Data-Version"
+_DATA_VERSION_HEADER_BYTES = b"x-gf-data-version"
 
 __all__ = [
+    "DATA_VERSION_HEADER",
+    "DataVersionHeaderMiddleware",
     "HostOriginGuardMiddleware",
     "HostOriginMode",
+    "add_data_version_header",
     "add_host_origin_guard",
     "create_mcp_http_app",
     "create_unified_app",
@@ -54,6 +59,58 @@ class HostOriginGuardMiddleware(_FastMCPHostOriginGuardMiddleware):
                 await response(scope, receive, send)
                 return
         await super().__call__(scope, receive, send)
+
+
+def _safe_header_value(raw: str | None) -> bytes | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned or len(cleaned) > 128:
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) > 0x7E for ch in cleaned):
+        return None
+    return cleaned.encode("ascii")
+
+
+class DataVersionHeaderMiddleware:
+    """Pure-ASGI middleware stamping ``X-GF-Data-Version`` on HTTP responses.
+
+    Allows ``genefoundry-router`` to detect backend data refreshes automatically and
+    invalidate cached tool responses without manual restarts.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        version_provider: Callable[[], str | None],
+    ) -> None:
+        self.app = app
+        self._version_provider = version_provider
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_version(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                try:
+                    ver = _safe_header_value(self._version_provider())
+                except Exception:
+                    ver = None
+                if ver is not None:
+                    headers = list(message.get("headers", []))
+                    if not any(k.lower() == _DATA_VERSION_HEADER_BYTES for k, _ in headers):
+                        headers.append((_DATA_VERSION_HEADER_BYTES, ver))
+                        message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_version)
+
+
+def add_data_version_header(app: Any, version_provider: Callable[[], str | None]) -> None:
+    """Attach :class:`DataVersionHeaderMiddleware` to a FastAPI/Starlette app."""
+    app.add_middleware(DataVersionHeaderMiddleware, version_provider=version_provider)
 
 
 def add_host_origin_guard(
