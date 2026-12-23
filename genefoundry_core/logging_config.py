@@ -143,6 +143,9 @@ def make_redacting_processor(
     return _redact
 
 
+_TRACEBACK_FORMATTER = logging.Formatter()
+
+
 class SecretRedactingFilter(logging.Filter):
     """Stdlib logging filter scrubbing literal/inline secrets before emission."""
 
@@ -155,12 +158,16 @@ class SecretRedactingFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         active_secrets = _resolve_secrets(self._secrets)
-        if isinstance(record.msg, str):
-            rendered = record.getMessage()
-            scrubbed = scrub_text(rendered, active_secrets)
-            if scrubbed != rendered:
-                record.msg = scrubbed
-                record.args = None
+        rendered = record.getMessage()
+        scrubbed = scrub_text(rendered, active_secrets)
+        if scrubbed != rendered:
+            record.msg = scrubbed
+            record.args = None
+        if record.exc_info and not record.exc_text:
+            record.exc_text = _TRACEBACK_FORMATTER.formatException(record.exc_info)
+        if record.exc_text:
+            # ``Formatter.format`` reuses a cached ``exc_text`` instead of re-rendering.
+            record.exc_text = scrub_text(record.exc_text, active_secrets)
         return True
 
 
@@ -220,6 +227,15 @@ def configure_structlog(
 ) -> None:
     """Configure structlog over stdlib logging with secret redaction on ``sys.stderr``."""
     numeric_level = _level_value(level)
+    # Tracebacks render before redaction (so their text is scrubbed) and never include
+    # frame locals, which can hold credentials or arbitrarily large payloads.
+    render_exception: Processor = (
+        structlog.processors.ExceptionRenderer(
+            structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+        )
+        if log_format == "json"
+        else structlog.processors.format_exc_info
+    )
     shared_processors: list[Processor] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.filter_by_level,
@@ -229,13 +245,13 @@ def configure_structlog(
         structlog.processors.StackInfoRenderer(),
         make_static_fields_processor(service, version),
         *extra_processors,
+        render_exception,
         make_redacting_processor(redact_keys=redact_keys, secrets=secrets),
     ]
 
     if log_format == "json":
         processors: list[Processor] = [
             *shared_processors,
-            structlog.processors.dict_tracebacks,
             structlog.processors.JSONRenderer(),
         ]
     else:

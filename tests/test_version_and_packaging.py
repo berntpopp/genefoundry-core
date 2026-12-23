@@ -6,6 +6,7 @@ import importlib.metadata
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -62,3 +63,22 @@ def test_stdlib_submodules_do_not_pull_heavy_dependencies(module_name: str) -> N
         check=False,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_committed_wheel_matches_source() -> None:
+    """Consumers pin the committed wheel, so it must be exactly the current source."""
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = pyproject["project"]["version"]
+    wheel = REPO_ROOT / "wheels" / f"genefoundry_core-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(wheel) as archive:
+        packaged = {
+            name: archive.read(name)
+            for name in archive.namelist()
+            if name.startswith("genefoundry_core/")
+        }
+    source = {
+        path.relative_to(REPO_ROOT).as_posix(): path.read_bytes()
+        for path in (REPO_ROOT / "genefoundry_core").rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+    assert packaged == source

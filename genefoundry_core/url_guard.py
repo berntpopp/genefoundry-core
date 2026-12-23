@@ -88,7 +88,10 @@ def validate_url(
     error_cls: type[Exception] = DisallowedURLError,
 ) -> None:
     """Validate that ``url`` is HTTPS, carries no userinfo, and targets an allowed origin."""
-    parsed = url if isinstance(url, httpx.URL) else httpx.URL(url)
+    try:
+        parsed = url if isinstance(url, httpx.URL) else httpx.URL(url)
+    except httpx.InvalidURL:
+        raise error_cls(HTTP_POLICY_ERROR) from None
     if parsed.scheme != "https":
         raise error_cls(HTTP_POLICY_ERROR)
     # ``parsed.userinfo`` is raw bytes (b"" when absent), so empty ``:@`` is rejected too.
@@ -225,6 +228,21 @@ async def read_capped_response(
         raise TooManyRedirectsError(HTTP_POLICY_ERROR) from exc
 
 
+def _same_origin(left: httpx.URL, right: httpx.URL) -> bool:
+    return (left.host.lower(), left.port or 443) == (right.host.lower(), right.port or 443)
+
+
+def _drop_credentials(call_kwargs: dict[str, Any]) -> None:
+    """Remove per-request credentials before following a cross-origin redirect."""
+    for key in ("auth", "cookies"):
+        call_kwargs.pop(key, None)
+    if call_kwargs.get("headers") is not None:
+        headers = httpx.Headers(call_kwargs["headers"])
+        for name in ("authorization", "cookie", "proxy-authorization"):
+            headers.pop(name, None)
+        call_kwargs["headers"] = headers
+
+
 async def _stream_once(
     client: httpx.AsyncClient,
     method: str,
@@ -277,8 +295,15 @@ async def _stream_with_guarded_redirects(
                     raise error_cls(HTTP_POLICY_ERROR)
                 if hop >= max_redirects:
                     raise TooManyRedirectsError(HTTP_POLICY_ERROR)
-                next_url = urljoin(str(response.url), location)
+                try:
+                    next_url = urljoin(str(response.url), location)
+                except ValueError:
+                    raise error_cls(HTTP_POLICY_ERROR) from None
                 validate_url(next_url, allowed_origins, error_cls=error_cls)
+                # ``Location`` is complete: re-applying ``params`` would replace its query.
+                call_kwargs.pop("params", None)
+                if not _same_origin(response.url, httpx.URL(next_url)):
+                    _drop_credentials(call_kwargs)
                 if response.status_code in {301, 302, 303} and current_method not in {
                     "GET",
                     "HEAD",

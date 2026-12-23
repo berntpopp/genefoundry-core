@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "genefoundry-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "Minimal shared SDK primitives for the GeneFoundry *-link MCP fleet"
 readme = "README.md"
 license = { text = "MIT" }
@@ -53,6 +53,9 @@ Issues = "https://github.com/berntpopp/genefoundry-core/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["genefoundry_core"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/wheels"]
 
 [tool.ruff]
 line-length = 100

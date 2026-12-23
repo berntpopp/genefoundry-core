@@ -207,3 +207,60 @@ def test_retry_after_helpers() -> None:
     now = datetime(2026, 12, 3, 12, 0, 0, tzinfo=UTC)
     assert parse_retry_after("Thu, 03 Dec 2026 12:00:30 GMT", now=now) == 30.0
     assert parse_retry_after("Thu, 03 Dec 2026 11:59:00 GMT", now=now) == 0.0
+
+
+async def test_redirect_keeps_location_query_and_drops_cross_origin_credentials() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(302, headers={"location": "https://cdn.example.org/f?sig=abc"})
+        return httpx.Response(200, content=b"ok")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        response = await read_capped_response(
+            client,
+            "GET",
+            "https://api.example.org/f",
+            max_bytes=100,
+            allowed_origins=build_origin_allowlist(
+                "https://api.example.org", "https://cdn.example.org"
+            ),
+            params={"page": "1"},
+            headers={"Authorization": "Bearer s3cret", "Cookie": "a=b", "Accept": "text/plain"},
+            auth=("user", "pw"),
+        )
+
+    assert response.content == b"ok"
+    assert seen[0].url.query == b"page=1"
+    assert seen[1].url.query == b"sig=abc"
+    assert "authorization" not in seen[1].headers
+    assert "cookie" not in seen[1].headers
+    assert seen[1].headers["accept"] == "text/plain"
+
+
+async def test_same_origin_redirect_keeps_credentials() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(307, headers={"location": "/g"})
+        return httpx.Response(200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await read_capped_response(
+            client,
+            "GET",
+            "https://api.example.org/f",
+            max_bytes=100,
+            allowed_origins=build_origin_allowlist("https://api.example.org"),
+            headers={"Authorization": "Bearer s3cret"},
+        )
+    assert seen[1].headers["authorization"] == "Bearer s3cret"
+
+
+def test_unparseable_url_is_a_policy_error() -> None:
+    with pytest.raises(DisallowedURLError):
+        validate_url("https://exa mple.org:99999/", build_origin_allowlist("https://a.org"))
