@@ -27,11 +27,11 @@ wheels contain **0 paths denied** by GeneFoundry's OCI `content_detection.denied
 
 ## Installing
 
-Pin the committed wheel by tag; `uv.lock` records its SHA-256:
+Pin the committed wheel by its merge commit; `uv.lock` records its SHA-256:
 
 ```toml
 [tool.uv.sources]
-genefoundry-core = { url = "https://raw.githubusercontent.com/berntpopp/genefoundry-core/v0.2.1/wheels/genefoundry_core-0.2.1-py3-none-any.whl" }
+genefoundry-core = { url = "https://raw.githubusercontent.com/berntpopp/genefoundry-core/589c61580e00693ee30fa4db22d5f4625de86009/wheels/genefoundry_core-0.2.1-py3-none-any.whl" }
 ```
 
 Do not use the GitHub release-asset URL: Dependabot cannot resolve it (its `HEAD` request gets a `401`).
