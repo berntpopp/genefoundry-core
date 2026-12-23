@@ -25,6 +25,20 @@ pull in Pydantic, FastMCP, structlog, or httpx.
 The package uses a **flat layout** (`genefoundry_core/*.py`) with no `data/` subpackage so built
 wheels contain **0 paths denied** by GeneFoundry's OCI `content_detection.denied_by_name()` gate.
 
+## Installing
+
+Pin the committed wheel by tag; `uv.lock` records its SHA-256:
+
+```toml
+[tool.uv.sources]
+genefoundry-core = { url = "https://raw.githubusercontent.com/berntpopp/genefoundry-core/v0.2.1/wheels/genefoundry_core-0.2.1-py3-none-any.whl" }
+```
+
+Do not use the GitHub release-asset URL: Dependabot cannot resolve it (its `HEAD` request gets a `401`).
+
+To release: bump `pyproject.toml`, run `uv lock`, `uv build --wheel -o wheels`, and commit the wheel
+together with the bump. Never replace the wheel of a version that is already tagged.
+
 ## Development
 
 ```bash

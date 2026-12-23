@@ -5,6 +5,24 @@ All notable changes to `genefoundry-core` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-23
+
+### Added
+
+- `wheels/`: the released wheel is committed so consumers can pin
+  `https://raw.githubusercontent.com/berntpopp/genefoundry-core/v<version>/wheels/<wheel>`. GitHub
+  release-asset URLs redirect to a presigned URL that answers `HEAD` with `401`, which made every
+  Dependabot `uv` job (security updates included) fail in repositories that depend on this package.
+
+### Fixed
+
+- `url_guard.read_capped_response`: following a guarded redirect no longer re-applies `params` (which
+  replaced the query of the `Location` URL), and drops `Authorization`, `Cookie`, `auth` and
+  `cookies` when the redirect crosses origins.
+- `url_guard.validate_url`: an unparseable URL raises the policy error instead of `httpx.InvalidURL`.
+- `logging_config`: tracebacks are rendered before redaction and without frame locals, and the stdlib
+  filter also scrubs non-string messages and tracebacks. Secrets could previously reach the logs.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

@@ -6,6 +6,7 @@ import inspect
 import json
 import logging
 import sys
+from typing import Literal
 
 import pytest
 
@@ -123,3 +124,36 @@ def test_scrub_text_and_invalid_level() -> None:
 
     with pytest.raises(ValueError, match="Unknown log level"):
         configure_stdlib_logging(level="NOT_A_LEVEL")
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_exception_tracebacks_are_redacted_and_omit_locals(
+    capsys: pytest.CaptureFixture[str], log_format: Literal["json", "console"]
+) -> None:
+    secret = "literal-" + "credential"
+    logger = configure_logging(service="svc", log_format=log_format, secrets=[secret])
+    hidden = "".join(["only-in-", "a-local"])
+    try:
+        raise ValueError(f"boom {secret} {len(hidden)}")
+    except ValueError:
+        logger.exception("failed")
+    err = capsys.readouterr().err
+    assert "ValueError" in err
+    assert secret not in err
+    assert "only-in-a-local" not in err
+
+
+def test_stdlib_filter_redacts_exception_messages_and_tracebacks(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secret = "literal-" + "credential"
+    configure_stdlib_logging(secrets=[secret])
+    log = logging.getLogger("x")
+    try:
+        raise ValueError(f"boom {secret}")
+    except ValueError as exc:
+        log.error(exc)
+        log.exception("failed")
+    err = capsys.readouterr().err
+    assert err.count("ValueError") >= 1
+    assert secret not in err
